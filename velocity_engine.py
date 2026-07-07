@@ -52,16 +52,49 @@ def _month_labels(months_back: int = HISTORY_MONTHS) -> list[str]:
     return labels
 
 
-def build_series(months: list[str], counts: list[int]) -> pd.Series:
-    """Build a monthly PeriodIndex pandas Series from parallel month/count lists."""
-    idx = pd.PeriodIndex([pd.Period(m, "M") for m in months], freq="M")
-    return pd.Series(counts, index=idx, dtype=float)
+def build_series(months: list[str], counts: list[int | None]) -> pd.Series:
+    """Build a monthly PeriodIndex pandas Series from parallel month/count lists.
+
+    Months whose count is None (a FAILED fetch, not a genuine zero) are dropped
+    entirely, so a missing month is excluded from every downstream statistic
+    rather than being treated as a real quiet month. A genuine 0 is kept.
+    """
+    pairs = [(m, c) for m, c in zip(months, counts) if c is not None]
+    idx = pd.PeriodIndex([pd.Period(m, "M") for m, _ in pairs], freq="M")
+    return pd.Series([c for _, c in pairs], index=idx, dtype=float)
 
 
-def compute_velocity(domain: str, months: list[str], counts: list[int]) -> DomainVelocity:
+def _peak(series: pd.Series) -> tuple[str, int]:
+    """Peak (month, count) derived from the series' own index -- robust to
+    dropped (None) months, unlike positional indexing into the raw counts list."""
+    if len(series) == 0:
+        return "", 0
+    peak_period = series.idxmax()
+    return str(peak_period), int(series.loc[peak_period])
+
+
+def compute_velocity(domain: str, months: list[str], counts: list[int | None]) -> DomainVelocity:
     """Compute all velocity metrics for a single domain."""
     series = build_series(months, counts)
     n = len(series)
+
+    # Every real month failed to fetch -> nothing to compute over.
+    if n == 0:
+        return DomainVelocity(
+            domain=domain,
+            domain_name=DOMAINS[domain]["name"],
+            months=months,
+            counts=counts,
+            series=series,
+            recent_avg=0.0,
+            baseline_mean=0.0,
+            baseline_std=0.0,
+            z_score=0.0,
+            alert_level="INSUFFICIENT_DATA",
+            acceleration_pct=0.0,
+            peak_month="",
+            peak_count=0,
+        )
 
     recent_series = series.iloc[-RECENT_MONTHS:] if n >= RECENT_MONTHS else series
     recent_avg = float(recent_series.mean())
@@ -69,7 +102,7 @@ def compute_velocity(domain: str, months: list[str], counts: list[int]) -> Domai
     baseline_series = series.iloc[:-RECENT_MONTHS] if n > RECENT_MONTHS else series.iloc[:0]
 
     if len(baseline_series) < MIN_BASELINE_MONTHS:
-        peak_idx = int(series.argmax())
+        peak_month, peak_count = _peak(series)
         return DomainVelocity(
             domain=domain,
             domain_name=DOMAINS[domain]["name"],
@@ -82,8 +115,8 @@ def compute_velocity(domain: str, months: list[str], counts: list[int]) -> Domai
             z_score=0.0,
             alert_level="INSUFFICIENT_DATA",
             acceleration_pct=0.0,
-            peak_month=months[peak_idx],
-            peak_count=counts[peak_idx],
+            peak_month=peak_month,
+            peak_count=peak_count,
         )
 
     # Population std (ddof=0) — consistent with BioMon baseline engine
@@ -113,7 +146,7 @@ def compute_velocity(domain: str, months: list[str], counts: list[int]) -> Domai
     else:
         accel = 0.0
 
-    peak_idx = int(series.argmax())
+    peak_month, peak_count = _peak(series)
 
     return DomainVelocity(
         domain=domain,
@@ -127,8 +160,8 @@ def compute_velocity(domain: str, months: list[str], counts: list[int]) -> Domai
         z_score=round(z, 2),
         alert_level=level,
         acceleration_pct=round(accel, 1),
-        peak_month=months[peak_idx],
-        peak_count=counts[peak_idx],
+        peak_month=peak_month,
+        peak_count=peak_count,
     )
 
 

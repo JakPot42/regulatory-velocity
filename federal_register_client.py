@@ -20,10 +20,27 @@ from config import (
     FR_BASE,
     FR_RATE_LIMIT,
     FR_TIMEOUT,
+    FR_TYPE_CODES,
     HISTORY_MONTHS,
     USER_AGENT,
 )
 from velocity_engine import _month_labels
+
+
+def type_codes(doc_types: list[str]) -> list[str]:
+    """Translate human-readable document-type labels into the Federal Register
+    API's `conditions[type]` enum codes. An unknown label raises rather than
+    silently producing a filter the API answers with count=0 (see Bug B note in
+    _fetch_live). Pure function, unit-tested without network access."""
+    codes: list[str] = []
+    for label in doc_types:
+        if label not in FR_TYPE_CODES:
+            raise ValueError(
+                f"Unknown Federal Register document type {label!r}; "
+                f"add it to config.FR_TYPE_CODES."
+            )
+        codes.append(FR_TYPE_CODES[label])
+    return codes
 
 
 def fetch_domain_counts(
@@ -31,12 +48,17 @@ def fetch_domain_counts(
     months_back: int = HISTORY_MONTHS,
     *,
     demo_mode: bool = DEMO_MODE,
-) -> tuple[list[str], list[int]]:
+) -> tuple[list[str], list[int | None]]:
     """
     Return (months, counts) for the past months_back months.
 
     months: ["2024-07", ..., "2026-06"] oldest first
-    counts: monthly Federal Register publication count for this domain
+    counts: monthly Federal Register publication count for this domain. A count
+        is an int (including a genuine 0 -- a month the API confirmed had no
+        matching documents) OR None, meaning the fetch for that month FAILED and
+        the value is unknown. None is deliberately distinct from 0 so a network/
+        HTTP failure is never silently counted as a real quiet month in the
+        z-score baseline (see velocity_engine.build_series, which drops None).
     """
     labels = _month_labels(months_back)
 
@@ -51,34 +73,38 @@ def fetch_domain_counts(
     return _fetch_live(domain_key, labels)
 
 
-def _fetch_live(domain_key: str, labels: list[str]) -> tuple[list[str], list[int]]:
+def _fetch_live(domain_key: str, labels: list[str]) -> tuple[list[str], list[int | None]]:
     domain_cfg = DOMAINS[domain_key]
-    counts: list[int] = []
+    counts: list[int | None] = []
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT})
 
     for label in labels:
         year, month = int(label[:4]), int(label[5:7])
         last_day = calendar.monthrange(year, month)[1]
-        params = {
+        params: dict = {
             "conditions[term]": domain_cfg["search_term"],
             "conditions[publication_date][gte]": f"{year}-{month:02d}-01",
             "conditions[publication_date][lte]": f"{year}-{month:02d}-{last_day:02d}",
             "per_page": 1,
             "page": 1,
             "fields[]": "publication_date",
+            # Bug B fix: send the API's enum CODES (RULE/PRORULE/NOTICE), not the
+            # human-readable labels. Labels are not rejected -- they return HTTP
+            # 200 with count=0 -- so the whole live path used to read as an empty
+            # regulatory record for every domain.
+            "conditions[type][]": type_codes(domain_cfg["doc_types"]),
         }
-        for doc_type in domain_cfg["doc_types"]:
-            params.setdefault("conditions[type][]", [])
-            if isinstance(params["conditions[type][]"], list):
-                params["conditions[type][]"].append(doc_type)
 
         try:
             resp = session.get(FR_BASE, params=params, timeout=FR_TIMEOUT)
             resp.raise_for_status()
             counts.append(int(resp.json().get("count", 0)))
         except Exception:
-            counts.append(0)
+            # Bug A fix: a failed fetch is UNKNOWN, not zero. Recording 0 here
+            # would let a transient network/HTTP error masquerade as a genuine
+            # quiet month and distort the very baseline this tool computes.
+            counts.append(None)
 
         time.sleep(FR_RATE_LIMIT)
 
@@ -90,7 +116,7 @@ def fetch_all_domains(
     months_back: int = HISTORY_MONTHS,
     *,
     demo_mode: bool = DEMO_MODE,
-) -> dict[str, tuple[list[str], list[int]]]:
+) -> dict[str, tuple[list[str], list[int | None]]]:
     """
     Fetch counts for all (or specified) domains.
 

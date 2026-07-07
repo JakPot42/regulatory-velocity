@@ -98,22 +98,29 @@ def print_alerts(velocities: dict[str, DomainVelocity]) -> None:
 def print_velocity(vel: DomainVelocity) -> None:
     """Monthly time-series bar chart for a single domain."""
     color = ALERT_COLORS.get(vel.alert_level, "white")
-    max_count = max(vel.counts) if vel.counts else 1
+    real_counts = [c for c in vel.counts if c is not None]
+    max_count = max(real_counts) if real_counts else 1
 
-    console.rule(f"[bold]{vel.domain} — {vel.domain_name}[/bold]")
+    console.rule(f"[bold]{vel.domain} -- {vel.domain_name}[/bold]")
     console.print()
 
-    # Sparkline — one row per month
+    # Sparkline -- one row per month. A None count is a FAILED fetch (data
+    # unknown for that month), shown as a gap, never as a zero-height bar.
     for month, count in zip(vel.months, vel.counts):
-        bar = _bar(count, max_count, width=30)
         # Highlight recent window
         is_recent = month >= vel.months[-RECENT_MONTHS]
         label_color = color if is_recent else "dim"
         marker = " <<" if month == vel.months[-1] else "   "
+        if count is None:
+            bar = "." * 30
+            count_str = "n/a"
+        else:
+            bar = _bar(count, max_count, width=30)
+            count_str = f"{count:3d}"
         console.print(
             f"  [{label_color}]{month}[/{label_color}]  "
             f"[{label_color}]{bar}[/{label_color}]  "
-            f"[{label_color}]{count:3d}[/{label_color}]{marker}"
+            f"[{label_color}]{count_str:>3}[/{label_color}]{marker}"
         )
 
     console.print()

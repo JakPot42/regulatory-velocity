@@ -350,3 +350,61 @@ class TestDemoDataVelocity:
         from seed_data import DEMO_TIMESERIES
         for domain, counts in DEMO_TIMESERIES.items():
             assert len(counts) == 24, f"{domain} expected 24 months, got {len(counts)}"
+
+
+# ---------------------------------------------------------------------------
+# Bug A regression: a failed fetch (None) is UNKNOWN, not a genuine zero month.
+# None must be dropped from every statistic, never counted as real activity.
+# ---------------------------------------------------------------------------
+
+class TestMissingMonthsDistinctFromZero:
+    def test_build_series_drops_none(self):
+        s = build_series(["2025-01", "2025-02", "2025-03"], [5, None, 7])
+        assert len(s) == 2
+        assert list(s) == [5.0, 7.0]
+
+    def test_build_series_keeps_genuine_zero(self):
+        s = build_series(["2025-01", "2025-02", "2025-03"], [5, 0, 7])
+        assert len(s) == 3
+        assert list(s) == [5.0, 0.0, 7.0]
+
+    def test_failed_month_excluded_from_baseline_but_zero_is_not(self):
+        # Identical data except one baseline month is a failed fetch vs a real 0.
+        months = _make_months(24)
+        counts_none = [10] * 5 + [None] + [10] * 15 + [10, 10, 10]
+        counts_zero = [10] * 5 + [0]    + [10] * 15 + [10, 10, 10]
+
+        vel_none = compute_velocity("DFARS", months, counts_none)
+        vel_zero = compute_velocity("DFARS", months, counts_zero)
+
+        # None-month dropped -> baseline is all tens -> mean 10.0
+        assert vel_none.baseline_mean == pytest.approx(10.0)
+        # Zero-month counted -> baseline dragged below 10
+        assert vel_zero.baseline_mean < 10.0
+        assert vel_none.baseline_mean != vel_zero.baseline_mean
+
+    def test_all_none_is_insufficient_data_not_crash(self):
+        months = _make_months(24)
+        counts = [None] * 24
+        vel = compute_velocity("BIS", months, counts)
+        assert vel.alert_level == "INSUFFICIENT_DATA"
+        assert vel.peak_month == ""
+        assert vel.peak_count == 0
+        assert vel.recent_avg == 0.0
+
+    def test_peak_correct_when_earlier_month_missing(self):
+        # A None before the peak must not shift the peak via positional indexing.
+        months = _make_months(24)
+        counts = [None] + [10] * 20 + [10, 10, 50]  # true peak is the last month
+        vel = compute_velocity("BIS", months, counts)
+        assert vel.peak_month == months[-1]
+        assert vel.peak_count == 50
+
+    def test_raw_counts_with_none_preserved_for_display(self):
+        months = _make_months(24)
+        counts = [10] * 23 + [None]
+        vel = compute_velocity("ITAR", months, counts)
+        # DomainVelocity keeps the raw list (with None) so the dashboard can
+        # show the gap; only the derived series drops it.
+        assert vel.counts == counts
+        assert len(vel.series) == 23

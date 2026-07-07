@@ -6,9 +6,33 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 
-from federal_register_client import fetch_domain_counts, fetch_all_domains
-from config import DOMAINS, HISTORY_MONTHS
+from federal_register_client import fetch_domain_counts, fetch_all_domains, type_codes
+from config import DOMAINS, FR_TYPE_CODES, HISTORY_MONTHS
 from velocity_engine import _month_labels
+
+
+class TestTypeCodes:
+    """Bug B regression: the FR API `conditions[type]` filter needs enum codes
+    (RULE/PRORULE/NOTICE), not the human-readable labels. Sending labels returns
+    HTTP 200 with count=0, so the whole live path silently read as empty."""
+
+    def test_maps_labels_to_fr_codes(self):
+        assert type_codes(["Rule", "Proposed Rule", "Notice"]) == ["RULE", "PRORULE", "NOTICE"]
+
+    def test_unknown_label_raises(self):
+        with pytest.raises(ValueError):
+            type_codes(["Interim Final Rule"])
+
+    def test_every_configured_doc_type_is_mappable(self):
+        # Guards against a future DOMAINS edit adding a label with no code.
+        for domain, cfg in DOMAINS.items():
+            for label in cfg["doc_types"]:
+                assert label in FR_TYPE_CODES, f"{domain} uses unmapped type {label!r}"
+
+    def test_codes_are_never_the_raw_labels(self):
+        for label, code in FR_TYPE_CODES.items():
+            assert code.isupper()
+            assert " " not in code
 
 
 class TestFetchDomainCountsDemoMode:

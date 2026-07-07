@@ -13,6 +13,19 @@ USER_AGENT = "RegulatoryVelocity/1.0 (portfolio; contact jak.potvin@gmail.com)"
 FR_TIMEOUT = 10       # seconds per API request
 FR_RATE_LIMIT = 0.25  # seconds between successive API calls
 
+# Federal Register `conditions[type]` filter expects the API's own enum CODES,
+# not the human-readable labels the API returns in each document's `type` field.
+# Passing a label like "Proposed Rule" is not an error -- the API returns HTTP
+# 200 with count=0, silently matching nothing. Every DOMAINS[...]["doc_types"]
+# label below must map to a code here. (Verified live 2026-07-07: BIS June 2026
+# returns 90 with RULE/PRORULE/NOTICE vs. 0 with the labels.)
+FR_TYPE_CODES: dict[str, str] = {
+    "Rule": "RULE",                # Final Rule
+    "Proposed Rule": "PRORULE",
+    "Notice": "NOTICE",
+    "Presidential Document": "PRESDOCU",
+}
+
 # History window for velocity analysis
 HISTORY_MONTHS: int = 24
 # Months considered "recent" for current velocity (trailing window)

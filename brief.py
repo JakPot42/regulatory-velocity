@@ -1,8 +1,8 @@
 """Claude Haiku regulatory climate narrative brief."""
 from __future__ import annotations
 
-import anthropic
-from config import ANTHROPIC_API_KEY, DEMO_MODE, DOMAINS, MODEL
+from claude_client import call_claude
+from config import DEMO_MODE, DOMAINS, MODEL
 from velocity_engine import DomainVelocity
 
 
@@ -24,16 +24,12 @@ def generate_brief(
             return DEMO_BRIEFS[domain]
         return DEMO_BRIEFS.get("_system", "No demo brief available.")
 
-    client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
-    try:
-        msg = client.messages.create(
-            model=MODEL,
-            max_tokens=450,
-            messages=[{"role": "user", "content": _build_prompt(velocities, domain)}],
-        )
-        return msg.content[0].text.strip()
-    except Exception as exc:
-        raise RuntimeError(f"Claude API error: {exc}") from exc
+    return call_claude(
+        _build_prompt(velocities, domain),
+        model=MODEL,
+        max_tokens=450,
+        on_error="raise",
+    )
 
 
 def _build_prompt(

@@ -1,4 +1,4 @@
-"""Rich terminal dashboard — ASCII-safe for Windows cp1252 console."""
+"""Rich terminal dashboard -- ASCII-safe for Windows cp1252 console."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,7 @@ console = Console()
 
 _BANNER = (
     "[bold cyan]Regulatory Velocity Tracker[/bold cyan]  [dim]v1.0[/dim]\n"
-    "[dim]Measures how fast defense regulations are changing — not what the rules say.[/dim]\n"
+    "[dim]Measures how fast defense regulations are changing -- not what the rules say.[/dim]\n"
     "[dim]Source: Federal Register API (free, public) | Domains: DFARS CMMC ITAR BIS SEAD[/dim]"
 )
 
@@ -44,14 +44,17 @@ def print_compare(velocities: dict[str, DomainVelocity]) -> None:
     console.rule("[bold]Regulatory Velocity -- All Domains[/bold]")
     console.print()
 
+    # overflow="fold": on a narrow console this wide table WRAPS cells instead
+    # of truncating with a Unicode ellipsis (U+2026), which would crash a strict
+    # OEM console (cp850/cp437). Keeps output pure ASCII at any console width.
     t = Table(box=box.SIMPLE, show_header=True, header_style="bold")
-    t.add_column("Domain", style="bold", width=6)
-    t.add_column("Name", width=38)
-    t.add_column("Level", width=10)
-    t.add_column("Z-Score", justify="right", width=8)
-    t.add_column("Recent/mo", justify="right", width=10)
-    t.add_column("Baseline", justify="right", width=9)
-    t.add_column("Accel", justify="right", width=7)
+    t.add_column("Domain", style="bold", width=6, overflow="fold")
+    t.add_column("Name", width=38, overflow="fold")
+    t.add_column("Level", width=10, overflow="fold")
+    t.add_column("Z-Score", justify="right", width=8, overflow="fold")
+    t.add_column("Recent/mo", justify="right", width=10, overflow="fold")
+    t.add_column("Baseline", justify="right", width=9, overflow="fold")
+    t.add_column("Accel", justify="right", width=7, overflow="fold")
 
     for domain, vel in velocities.items():
         color = ALERT_COLORS.get(vel.alert_level, "white")
@@ -86,7 +89,7 @@ def print_alerts(velocities: dict[str, DomainVelocity]) -> None:
         color = ALERT_COLORS[vel.alert_level]
         console.print(
             f"  [{color}][bold]{vel.alert_level}[/bold][/{color}]  "
-            f"[bold]{domain}[/bold] — {vel.domain_name}"
+            f"[bold]{domain}[/bold] -- {vel.domain_name}"
         )
         console.print(
             f"        z={vel.z_score:+.2f}  recent={vel.recent_avg:.1f}/mo  "
@@ -130,7 +133,7 @@ def print_velocity(vel: DomainVelocity) -> None:
     console.print(f"  Z-score      : {vel.z_score:+.2f}")
     console.print(f"  Recent avg   : {vel.recent_avg:.1f} publications/month "
                   f"(last {RECENT_MONTHS} months)")
-    console.print(f"  Baseline     : {vel.baseline_mean:.1f} ± {vel.baseline_std:.1f} "
+    console.print(f"  Baseline     : {vel.baseline_mean:.1f} +/- {vel.baseline_std:.1f} "
                   f"publications/month ({HISTORY_MONTHS - RECENT_MONTHS}-month window)")
     console.print(f"  Acceleration : {_accel_str(vel.acceleration_pct)} vs prior equal window")
     console.print(f"  Peak month   : {vel.peak_month} ({vel.peak_count} publications)")
@@ -139,9 +142,9 @@ def print_velocity(vel: DomainVelocity) -> None:
 
 def print_brief(domain: str | None, text: str) -> None:
     title = (
-        f"[bold]Regulatory Climate Brief — {domain} ({DOMAINS[domain]['name']})[/bold]"
+        f"[bold]Regulatory Climate Brief -- {domain} ({DOMAINS[domain]['name']})[/bold]"
         if domain
-        else "[bold]Regulatory Climate Brief — All Defense Domains[/bold]"
+        else "[bold]Regulatory Climate Brief -- All Defense Domains[/bold]"
     )
     console.print(Panel(text, title=title, border_style="cyan"))
     console.print()

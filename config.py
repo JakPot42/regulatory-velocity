@@ -2,10 +2,12 @@
 import os
 from dotenv import load_dotenv
 
+from demo_mode import is_demo_mode
+
 load_dotenv()
 
 ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
-DEMO_MODE: bool = os.getenv("DEMO_MODE", "True").lower() not in ("false", "0", "no")
+DEMO_MODE: bool = is_demo_mode()  # shared permissive convention
 MODEL: str = os.getenv("REGVEL_MODEL", "claude-haiku-4-5-20251001")
 
 FR_BASE = "https://www.federalregister.gov/api/v1/documents.json"

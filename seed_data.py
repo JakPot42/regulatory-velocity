@@ -1,13 +1,13 @@
 """
 Seeded demo data for DEMO_MODE.
 
-24-month window (Jul 2024 → Jun 2026), oldest → newest.
+24-month window (Jul 2024 -> Jun 2026), oldest -> newest.
 Designed to produce a realistic but illustrative velocity pattern:
-  BIS   → SURGE    (z ≈ 6.4) — semiconductor/AI export rule explosion
-  CMMC  → SURGE    (z ≈ 3.7) — CMMC 2.0 final rule implementation cascade
-  DFARS → ELEVATED (z ≈ 1.5) — CMMC-linked DFARS interim rules
-  ITAR  → NORMAL   (z ≈ 0.9) — routine annual updates
-  SEAD  → QUIET    (z ≈ -2.1) — post-NISPOM consolidation pause
+  BIS   -> SURGE    (z ~ 6.4) -- semiconductor/AI export rule explosion
+  CMMC  -> SURGE    (z ~ 3.7) -- CMMC 2.0 final rule implementation cascade
+  DFARS -> ELEVATED (z ~ 1.5) -- CMMC-linked DFARS interim rules
+  ITAR  -> NORMAL   (z ~ 0.9) -- routine annual updates
+  SEAD  -> QUIET    (z ~ -2.1) -- post-NISPOM consolidation pause
 """
 
 # Monthly Federal Register publication counts per domain (24 months)
@@ -44,7 +44,7 @@ DEMO_BRIEFS: dict[str, str] = {
         "contractors not yet certified at CMMC Level 2 face an accelerating compliance "
         "deadline as DoD CIO integrates assessment clauses across acquisition programs. "
         "Organizations should treat the current surge as a preparation window, not a warning "
-        "of further rule changes — the framework is now largely set."
+        "of further rule changes -- the framework is now largely set."
     ),
     "DFARS": (
         "DFARS rule velocity is elevated at approximately 1.5 standard deviations above "
@@ -77,8 +77,8 @@ DEMO_BRIEFS: dict[str, str] = {
     ),
     "_system": (
         "The defense regulatory environment as of Q2 2026 shows a bifurcated velocity "
-        "pattern. BIS export controls and CMMC cybersecurity compliance are in surge — both "
-        "running significantly above historical baseline — driven by the convergence of the "
+        "pattern. BIS export controls and CMMC cybersecurity compliance are in surge -- both "
+        "running significantly above historical baseline -- driven by the convergence of the "
         "2026 semiconductor/AI export restriction regime and CMMC 2.0 final implementation. "
         "DFARS is elevated as it absorbs CMMC-linked rulemaking. ITAR and SEAD are normal "
         "to quiet, providing a counterweight to the surge domains. For defense contractors, "
